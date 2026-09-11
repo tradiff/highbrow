@@ -40,7 +40,9 @@ impl BrowserSelectorUi {
         url_label.set_selectable(true);
         vbox.append(&url_label);
 
-        let instructions = Label::new(Some("Select a browser or press Escape to cancel"));
+        let instructions = Label::new(Some(
+            "Select a browser, Ctrl+C to copy the URL, or Escape to cancel",
+        ));
         instructions.add_css_class("dim-label");
         vbox.append(&instructions);
 
@@ -94,16 +96,19 @@ impl BrowserSelectorUi {
         label: &Label,
     ) {
         let key_controller = EventControllerKey::new();
+        key_controller.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let app_clone = app.clone();
         let url_clone = url.to_string();
         let label_clone = label.clone();
 
-        key_controller.connect_key_pressed(move |_, keyval, keymod, _| match keyval {
+        key_controller.connect_key_pressed(move |_, keyval, _, modifiers| match keyval {
             gdk::Key::Escape => {
                 app_clone.quit();
                 glib::Propagation::Stop
             }
-            gdk::Key::c if keymod & gdk::ModifierType::CONTROL_MASK.bits() != 0 => {
+            _ if keyval.to_lower() == gdk::Key::c
+                && modifiers.contains(gdk::ModifierType::CONTROL_MASK) =>
+            {
                 if let Some(display) = gdk::Display::default() {
                     display.clipboard().set_text(&url_clone);
                     Self::show_status_message(&label_clone, "URL copied to clipboard");
