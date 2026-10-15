@@ -10,6 +10,7 @@ For users who appreciate the finer things in life, Highbrow is a lightweight, ru
 
 - Rules-based URL routing: Automatically open URLs in specific browsers based on regex patterns
 - Browser selector: When no rule matches, use the simple UI to select the browser
+- Remember selection: Check "Remember selection for this domain" before choosing a browser to save a rule in `~/.config/highbrow.toml`. The same expression is removed from all other browsers. Generated rules use the style `https?://example\.com(/.*)?`. These are URL-prefix matches, not strict hostname matches, and can also match a hostname such as `example.com.evil.org`. The checkbox is unavailable for other URL schemes.
 
 ## Getting Started
 

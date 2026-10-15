@@ -1,11 +1,12 @@
-use crate::config::{BrowserConfig, Config};
+use crate::config::{BrowserConfig, Config, domain_pattern, remember_selection};
 use crate::utils;
 use gtk4::gdk;
 use gtk4::glib::timeout_add_seconds_local;
 use gtk4::{
-    Application, ApplicationWindow, Box as GtkBox, Button, EventControllerKey, Image, Label,
-    Orientation, glib, prelude::*,
+    Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, EventControllerKey, Image,
+    Label, Orientation, glib, prelude::*,
 };
+use std::rc::Rc;
 use utils::launcher::spawn_browser;
 
 pub struct BrowserSelectorUi;
@@ -46,25 +47,54 @@ impl BrowserSelectorUi {
         instructions.add_css_class("dim-label");
         vbox.append(&instructions);
 
-        let button_container = Self::create_button_container(config, url, app);
-        vbox.append(&button_container);
+        let remember = CheckButton::with_label("Remember selection for this domain");
+        let pattern = domain_pattern(url);
+        remember.set_sensitive(pattern.is_some());
+        if pattern.is_none() {
+            remember.set_tooltip_text(Some("Only HTTP and HTTPS URLs can be remembered"));
+        }
+        vbox.append(&remember);
+
+        let container = GtkBox::new(Orientation::Horizontal, 10);
+        let config = Rc::new(config.clone());
+        for browser in &config.browsers {
+            let button = Self::create_browser_button(browser);
+            let browser = browser.clone();
+            let config = Rc::clone(&config);
+            let url = url.to_string();
+            let app = app.clone();
+            let remember = remember.clone();
+            let pattern = pattern.clone();
+            let window = window.downgrade();
+
+            button.connect_clicked(move |_| {
+                if remember.is_active()
+                    && let Some(pattern) = &pattern
+                    && let Err(error) = remember_selection(&config, &browser, pattern)
+                {
+                    utils::dialog::show_message_dialog(
+                        &format!(
+                            "{}\nUncheck 'Remember selection' to open without saving.",
+                            error
+                        ),
+                        gtk4::MessageType::Error,
+                        "Could not remember selection",
+                        window.upgrade().as_ref(),
+                    );
+                    return;
+                }
+                spawn_browser(&browser.command, &url);
+                app.quit();
+            });
+            container.append(&button);
+        }
+        vbox.append(&container);
 
         Self::setup_keyboard_shortcuts(&window, app, url, &url_label);
         window.present();
     }
 
-    fn create_button_container(config: &Config, url: &str, app: &Application) -> GtkBox {
-        let container = GtkBox::new(Orientation::Horizontal, 10);
-
-        for browser in &config.browsers {
-            let button = Self::create_browser_button(browser, url, app);
-            container.append(&button);
-        }
-
-        container
-    }
-
-    fn create_browser_button(browser: &BrowserConfig, url: &str, app: &Application) -> Button {
+    fn create_browser_button(browser: &BrowserConfig) -> Button {
         let button = Button::builder().build();
         button.add_css_class("browser-button");
 
@@ -76,15 +106,6 @@ impl BrowserSelectorUi {
         label.set_use_underline(true);
         content.append(&label);
         button.set_child(Some(&content));
-
-        let cmd = browser.command.clone();
-        let url_clone = url.to_string();
-        let app_clone = app.clone();
-
-        button.connect_clicked(move |_| {
-            spawn_browser(&cmd, &url_clone);
-            app_clone.quit();
-        });
 
         button
     }
